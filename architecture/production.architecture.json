@@ -1,0 +1,142 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "layout": {
+    "mode": "auto"
+  },
+  "meta": {
+    "title": "Production design — not deployed",
+    "output": "production.html",
+    "quality_profile": "showcase",
+    "feedback_links": false
+  },
+  "components": [
+    {
+      "id": "dns",
+      "type": "frontend",
+      "label": "Route 53",
+      "sublabel": "Stable ingress"
+    },
+    {
+      "id": "alb",
+      "type": "cloud",
+      "label": "ALB · TLS",
+      "sublabel": "Test + live listeners"
+    },
+    {
+      "id": "blue",
+      "type": "backend",
+      "label": "Blue target group",
+      "sublabel": "Fargate • AZ A + B"
+    },
+    {
+      "id": "green",
+      "type": "backend",
+      "label": "Green target group",
+      "sublabel": "Fargate • AZ A + B"
+    },
+    {
+      "id": "guard",
+      "type": "security",
+      "label": "Deploy role",
+      "sublabel": "Gate and rollback"
+    },
+    {
+      "id": "journal",
+      "type": "database",
+      "label": "DynamoDB · PITR",
+      "sublabel": "Fenced decisions"
+    },
+    {
+      "id": "alarm",
+      "type": "external",
+      "label": "CloudWatch",
+      "sublabel": "Alarms + on-call"
+    }
+  ],
+  "connections": [
+    {
+      "id": "edge-1",
+      "from": "dns",
+      "to": "alb",
+      "label": "HTTPS",
+      "variant": "default"
+    },
+    {
+      "id": "edge-2",
+      "from": "alb",
+      "to": "blue",
+      "label": "Live",
+      "variant": "default"
+    },
+    {
+      "id": "edge-3",
+      "from": "alb",
+      "to": "green",
+      "label": "Canary",
+      "variant": "default"
+    },
+    {
+      "id": "edge-4",
+      "from": "guard",
+      "to": "alb",
+      "label": "Roll back",
+      "variant": "emphasis"
+    },
+    {
+      "id": "edge-5",
+      "from": "guard",
+      "to": "journal",
+      "label": "Journal",
+      "variant": "default"
+    },
+    {
+      "id": "edge-6",
+      "from": "alarm",
+      "to": "guard",
+      "label": "Bad probes",
+      "variant": "security"
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Production design — not deployed · aws-release-guard",
+      "wraps": [
+        "dns",
+        "alb",
+        "blue",
+        "green",
+        "guard",
+        "journal",
+        "alarm"
+      ]
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Trust boundary",
+      "items": [
+        "Use private ECS subnets and a separate task role.",
+        "The deployment role alone changes ALB weights."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "During the bake",
+      "items": [
+        "Budget for two task sets. Switch listeners, not DNS.",
+        "Page on rollback failure or an unconfirmed decision."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Objectives",
+      "items": [
+        "99.9% good monthly responses. Roll back within five minutes.",
+        "Retain every committed decision and test restoration."
+      ]
+    }
+  ]
+}

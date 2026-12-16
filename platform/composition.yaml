@@ -1,0 +1,120 @@
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: aws-release-guard
+spec:
+  compositeTypeRef:
+    apiVersion: labs.local/v1alpha1
+    kind: SreSandbox
+  mode: Pipeline
+  pipeline:
+    - step: configure-drill
+      functionRef:
+        name: function-patch-and-transform
+      input:
+        apiVersion: pt.fn.crossplane.io/v1beta1
+        kind: Resources
+        resources:
+          - name: drill
+            base:
+              apiVersion: v1
+              kind: ConfigMap
+              metadata:
+                name: drill
+              data: {}
+            patches:
+              - type: FromCompositeFieldPath
+                fromFieldPath: spec.scenario
+                toFieldPath: data.scenario
+                policy: {fromFieldPath: Required}
+              - type: FromCompositeFieldPath
+                fromFieldPath: spec.runId
+                toFieldPath: data.runId
+                policy: {fromFieldPath: Required}
+            readinessChecks:
+              - type: None
+          - name: sandbox
+            base:
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: sandbox
+              spec:
+                replicas: 1
+                strategy: {type: Recreate}
+                selector:
+                  matchLabels: {app: sandbox}
+                template:
+                  metadata:
+                    labels: {app: sandbox}
+                  spec:
+                    automountServiceAccountToken: false
+                    enableServiceLinks: false
+                    terminationGracePeriodSeconds: 5
+                    securityContext:
+                      seccompProfile: {type: RuntimeDefault}
+                    volumes:
+                      - name: drill
+                        configMap: {name: drill}
+                    containers:
+                      - name: runner
+                        image: "${runner_image}"
+                        imagePullPolicy: Never
+                        command: ["/opt/lab/run"]
+                        args: ["serve"]
+                        env:
+                          - name: LAB_ID
+                            value: "aws-release-guard"
+                          - name: LAB_PROVIDERS
+                            value: "aws"
+                          - name: LAB_RUNTIME
+                            value: "kind"
+                          - name: LAB_RUN
+                            value: "${run_id}"
+                          - name: LAB_ACTION
+                            value: "${action}"
+                        resources:
+                          requests: {cpu: 100m, memory: 192Mi}
+                          limits: {cpu: "2", memory: 2560Mi}
+                        securityContext:
+                          runAsNonRoot: true
+                          runAsUser: 10001
+                          runAsGroup: 10001
+                          allowPrivilegeEscalation: false
+                          capabilities: {drop: [ALL]}
+                        volumeMounts:
+                          - {name: drill, mountPath: /drill, readOnly: true}
+                        readinessProbe:
+                          exec:
+                            command: ["python", "/opt/lab/ready.py"]
+                          periodSeconds: 8
+                          timeoutSeconds: 6
+                          failureThreshold: 5
+                      - name: aws
+                        image: localhost/sre-aws:8e4febf54c41f18b68d7970e81143fea
+                        imagePullPolicy: Never
+                        command: ["/app/application"]
+                        args: ["-Dquarkus.http.host=127.0.0.1"]
+                        env:
+                          - name: FLOCI_STORAGE_MODE
+                            value: "memory"
+                          - name: FLOCI_SERVICES_EC2_PUBLISH_SECURITY_GROUP_PORTS
+                            value: "false"
+                          - name: FLOCI_TLS_ENABLED
+                            value: "false"
+                          - name: FLOCI_STORAGE_SERVICES_RESOURCEEXPLORER2_MODE
+                            value: "memory"
+                        resources:
+                          requests: {cpu: 100m, memory: 192Mi}
+                          limits: {cpu: "2", memory: 1024Mi}
+                        securityContext:
+                          runAsNonRoot: true
+                          runAsUser: 1001
+                          runAsGroup: 1001
+                          allowPrivilegeEscalation: false
+                          capabilities: {drop: [ALL]}
+            readinessChecks:
+              - type: MatchCondition
+                matchCondition:
+                  type: Available
+                  status: "True"

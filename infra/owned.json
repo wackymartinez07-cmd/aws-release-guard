@@ -1,0 +1,4 @@
+[
+  "aws_route53_zone.lab",
+  "aws_dynamodb_table.lab"
+]

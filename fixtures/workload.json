@@ -1,0 +1,7 @@
+{
+  "service": "catalog",
+  "responses": {
+    "blue": "blue release",
+    "green": "green release"
+  }
+}

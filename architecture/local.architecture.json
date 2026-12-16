@@ -1,0 +1,148 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "layout": {
+    "mode": "auto"
+  },
+  "meta": {
+    "title": "Recover a release after a controller crash",
+    "output": "local.html",
+    "quality_profile": "showcase",
+    "feedback_links": false
+  },
+  "components": [
+    {
+      "id": "xr",
+      "type": "cloud",
+      "label": "Crossplane",
+      "sublabel": "SreSandbox XR"
+    },
+    {
+      "id": "drill",
+      "type": "database",
+      "label": "ConfigMap · drill",
+      "sublabel": "Run ID + scenario"
+    },
+    {
+      "id": "app",
+      "type": "backend",
+      "label": "Deployment · sandbox",
+      "sublabel": "Router + controller"
+    },
+    {
+      "id": "aws",
+      "type": "cloud",
+      "label": "Floci AWS",
+      "sublabel": "Route 53 + journal"
+    },
+    {
+      "id": "pair",
+      "type": "frontend",
+      "label": "Blue and green",
+      "sublabel": "Loopback workloads"
+    },
+    {
+      "id": "bad",
+      "type": "security",
+      "label": "Fault at cutover",
+      "sublabel": "503 or process exit"
+    },
+    {
+      "id": "restore",
+      "type": "backend",
+      "label": "Restore last good",
+      "sublabel": "Read route + probe"
+    }
+  ],
+  "connections": [
+    {
+      "id": "edge-1",
+      "from": "xr",
+      "to": "drill",
+      "label": "Recreate",
+      "variant": "default"
+    },
+    {
+      "id": "edge-2",
+      "from": "xr",
+      "to": "app",
+      "label": "Owns",
+      "variant": "emphasis"
+    },
+    {
+      "id": "edge-3",
+      "from": "drill",
+      "to": "app",
+      "label": "Mount",
+      "variant": "default"
+    },
+    {
+      "id": "edge-4",
+      "from": "app",
+      "to": "aws",
+      "label": "CAS + route",
+      "variant": "default"
+    },
+    {
+      "id": "edge-5",
+      "from": "app",
+      "to": "pair",
+      "label": "20 probes",
+      "variant": "default"
+    },
+    {
+      "id": "edge-6",
+      "from": "aws",
+      "to": "bad",
+      "label": "Switch",
+      "variant": "security"
+    },
+    {
+      "id": "edge-7",
+      "from": "bad",
+      "to": "restore",
+      "label": "Roll back",
+      "variant": "emphasis"
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Private kind cluster · aws-release-guard",
+      "wraps": [
+        "xr",
+        "drill",
+        "app",
+        "aws",
+        "pair",
+        "bad",
+        "restore"
+      ]
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Release condition",
+      "items": [
+        "Only 20 successful canaries permit a switch.",
+        "Reject a foreign target before routing."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Recovery",
+      "items": [
+        "Read the DynamoDB revision and actual CNAME.",
+        "Restore the previous target and probe it."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Invariant",
+      "items": [
+        "A completed decision cannot be applied twice."
+      ]
+    }
+  ]
+}
